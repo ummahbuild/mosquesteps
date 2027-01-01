@@ -3,7 +3,7 @@ import { Link, useSearchParams, useNavigate } from "react-router-dom";
 import { ArrowLeft, Play, CircleStop, Pause, MapPin, Footprints, Clock, Star, Navigation, AlertTriangle, Smartphone, Share2, Map, Image, CheckCircle, ArrowUp, CornerDownLeft, CornerDownRight, ArrowRight, ChevronDown, Volume2, VolumeX, Route, Download, Copy, ExternalLink, Award, Flame, Trophy, WifiOff, Search, Home, Locate, Wind, CloudRain, Thermometer, Info, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { motion, AnimatePresence } from "framer-motion";
-import { estimateSteps, estimateWalkingTime, calculateHasanat, fetchPrayerTimes, calculateLeaveByTime, minutesUntilLeave, getNowInTimezone, getIPGeolocation, type PrayerTime } from "@/lib/prayer-times";
+import { estimateSteps, estimateWalkingTime, calculateHasanat, fetchPrayerTimes, getPrayerMethodId, calculateLeaveByTime, minutesUntilLeave, getNowInTimezone, getIPGeolocation, type PrayerTime } from "@/lib/prayer-times";
 import { addWalkEntry, getSettings, getSavedMosques, toggleFavoriteMosque, getWalkHistory } from "@/lib/walking-history";
 import { markPrayerWalked, updatePrayerLog, getTodayStr } from "@/lib/prayer-log";
 import { StepCounter, isStepCountingAvailable, getPaceCategory } from "@/lib/step-counter";
@@ -303,9 +303,9 @@ const ActiveWalk = () => {
       navigator.geolocation.getCurrentPosition(
         (pos) => detect(pos.coords.latitude, pos.coords.longitude),
         async () => {
-          const lat = settings.homeLat || settings.cityLat;
-          const lng = settings.homeLng || settings.cityLng;
-          if (lat && lng) {
+          const lat = settings.homeLat ?? settings.cityLat;
+          const lng = settings.homeLng ?? settings.cityLng;
+          if (lat != null && lng != null) {
             detect(lat, lng);
           } else {
             const ipGeo = await getIPGeolocation();
@@ -316,9 +316,9 @@ const ActiveWalk = () => {
         { timeout: 5000, maximumAge: 60000 }
       );
     } else {
-      const lat = settings.homeLat || settings.cityLat;
-      const lng = settings.homeLng || settings.cityLng;
-      if (lat && lng) detect(lat, lng);
+      const lat = settings.homeLat ?? settings.cityLat;
+      const lng = settings.homeLng ?? settings.cityLng;
+      if (lat != null && lng != null) detect(lat, lng);
       else setAutoDetecting(false);
     }
   }, [mosquePosition]);
@@ -356,12 +356,12 @@ const ActiveWalk = () => {
       try {
         let lat = settings.cityLat;
         let lng = settings.cityLng;
-        if (!lat || !lng) {
+        if (lat == null || lng == null) {
           const ipGeo = await getIPGeolocation();
           if (ipGeo) { lat = ipGeo.lat; lng = ipGeo.lng; }
           else { lat = 21.42; lng = 39.83; }
         }
-        const data = await fetchPrayerTimes(lat, lng, undefined, settings.cityTimezone);
+        const data = await fetchPrayerTimes(lat, lng, undefined, settings.cityTimezone, getPrayerMethodId(settings.prayerCalculationMethod));
         setPrayerTimes(data.prayers);
         
         // Auto-select next upcoming prayer if none specified
@@ -427,7 +427,7 @@ const ActiveWalk = () => {
   useEffect(() => {
     const lat = currentPosition?.lat ?? settings.cityLat ?? settings.homeLat;
     const lng = currentPosition?.lng ?? settings.cityLng ?? settings.homeLng;
-    if (!lat || !lng) return;
+    if (lat == null || lng == null) return;
     fetchWeather(lat, lng).then((w) => { if (w) setWeather(w); }).catch(() => {});
   }, [currentPosition?.lat, currentPosition?.lng]);
 

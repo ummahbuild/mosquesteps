@@ -54,9 +54,10 @@ export function getDatePartsInTimezone(date: Date, timezone?: string): { dd: str
         month: "2-digit",
         day: "2-digit",
       });
-      const s = f.format(date);
-      const [yyyy, mm, dd] = s.split("-");
-      return { dd: dd!, mm: mm!, yyyy: yyyy! };
+      const parts = f.formatToParts(date);
+      const part = (type: string) => parts.find((p) => p.type === type)?.value;
+      const dd = part("day"), mm = part("month"), yyyy = part("year");
+      if (dd && mm && yyyy) return { dd, mm, yyyy };
     } catch {}
   }
   return {
@@ -123,7 +124,7 @@ export async function getIPGeolocation(): Promise<{ lat: number; lng: number; ci
     }
     const res = await fetch("https://ipapi.co/json/", ipFetchOpts);
     const data = await res.json();
-    if (data.latitude && data.longitude) {
+    if (typeof data.latitude === "number" && typeof data.longitude === "number" && isValidCoordinate(data.latitude, data.longitude)) {
       const result = {
         lat: data.latitude,
         lng: data.longitude,
@@ -146,7 +147,7 @@ export async function getIPGeolocation(): Promise<{ lat: number; lng: number; ci
     }
     const res = await fetch("https://ip-api.com/json/?fields=lat,lon,city,timezone", fallbackOpts);
     const data = await res.json();
-    if (data.lat && data.lon) {
+    if (typeof data.lat === "number" && typeof data.lon === "number" && isValidCoordinate(data.lat, data.lon)) {
       const result = {
         lat: data.lat,
         lng: data.lon,
@@ -210,6 +211,13 @@ export const PRAYER_CALCULATION_METHODS: Record<string, { id: number; name: stri
   France:   { id: 12, name: "Union des Organisations Islamiques de France", region: "France", description: "Fajr 12°, Isha 12°. For high-latitude regions." },
   Turkey:   { id: 13, name: "Diyanet İşleri Başkanlığı",   region: "Turkey",                          description: "Fajr 18°, Isha 17°. Official Turkish method." },
 };
+
+/** Resolve the persisted calculation method; preserve method 0 and fall back to ISNA. */
+export function getPrayerMethodId(key?: string): number {
+  return key && Object.prototype.hasOwnProperty.call(PRAYER_CALCULATION_METHODS, key)
+    ? PRAYER_CALCULATION_METHODS[key].id
+    : PRAYER_CALCULATION_METHODS.ISNA.id;
+}
 
 export async function fetchPrayerTimes(
   latitude: number,
@@ -285,8 +293,7 @@ export function calculateLeaveByTime(
   walkingMinutes: number
 ): string {
   const [hours, minutes] = prayerTime.split(":").map(Number);
-  let totalMinutes = hours * 60 + minutes - walkingMinutes - 5;
-  if (totalMinutes < 0) totalMinutes += 24 * 60;
+  const totalMinutes = ((hours * 60 + minutes - Math.ceil(walkingMinutes) - 5) % 1440 + 1440) % 1440;
   const h = Math.floor(totalMinutes / 60) % 24;
   const m = totalMinutes % 60;
   return `${String(h).padStart(2, "0")}:${String(m < 0 ? m + 60 : m).padStart(2, "0")}`;

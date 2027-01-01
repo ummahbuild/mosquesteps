@@ -5,13 +5,14 @@ import { Button } from "@/components/ui/button";
 import { Search, MapPin, Footprints, Clock, Check, Star, Trash2, Home, Navigation, ArrowLeft, Route as RouteIcon, Play, Timer, Share2, Copy, X, ExternalLink, CornerDownLeft, CornerDownRight, ArrowUp, Heart, Accessibility, Car, Droplets } from "lucide-react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
-import { estimateSteps, estimateWalkingTime, fetchPrayerTimes, calculateLeaveByTime, minutesUntilLeave, getNowInTimezone, type PrayerTime } from "@/lib/prayer-times";
+import { estimateSteps, estimateWalkingTime, fetchPrayerTimes, getPrayerMethodId, calculateLeaveByTime, minutesUntilLeave, getNowInTimezone, type PrayerTime } from "@/lib/prayer-times";
 import { fetchWalkingRoute } from "@/lib/routing";
 import { getCachedMosques, setCachedMosques, getCachedRoute, setCachedRoute, isOnline } from "@/lib/offline-cache";
 import { searchNearbyMosques as fetchMosquesFromOverpass, type MosqueResult } from "@/lib/mosque-search";
 import { fetchLocationSuggestions } from "@/lib/geocode";
 import { getIPGeolocation } from "@/lib/prayer-times";
 import { formatTime as formatTimeStr, formatSmallDistance, formatMinutes } from "@/lib/regional-defaults";
+import { escapeHtml } from "@/lib/html-text";
 import { haversineKm } from "@/lib/geo-utils";
 import { getTileConfig, isDarkMode } from "@/lib/map-tiles";
 import { formatDirection, formatDistanceForStep } from "@/lib/directions-utils";
@@ -37,14 +38,14 @@ L.Icon.Default.mergeOptions({
 });
 
 const createMosqueIcon = (name?: string) => L.divIcon({
-  html: `<div style="text-align:center;line-height:1"><div style="font-size:22px">🕌</div>${name ? `<div style="font-size:9px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:80px;background:rgba(255,255,255,0.9);border-radius:3px;padding:0 3px;margin-top:-2px;color:#333;font-weight:600">${name.length > 12 ? name.slice(0, 12) + "…" : name}</div>` : ""}</div>`,
+  html: `<div style="text-align:center;line-height:1"><div style="font-size:22px">🕌</div>${name ? `<div style="font-size:9px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:80px;background:rgba(255,255,255,0.9);border-radius:3px;padding:0 3px;margin-top:-2px;color:#333;font-weight:600">${escapeHtml(name.length > 12 ? name.slice(0, 12) + "…" : name)}</div>` : ""}</div>`,
   className: "mosque-marker",
   iconSize: [80, 40],
   iconAnchor: [40, 20],
 });
 
 const createSelectedMosqueIcon = (name?: string) => L.divIcon({
-  html: `<div style="text-align:center;line-height:1"><div style="font-size:28px;filter:drop-shadow(0 2px 4px rgba(0,0,0,0.4))">🕌</div>${name ? `<div style="font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100px;background:hsl(174,80%,26%);color:white;border-radius:4px;padding:1px 5px;margin-top:-2px;font-weight:700">${name.length > 15 ? name.slice(0, 15) + "…" : name}</div>` : ""}</div>`,
+  html: `<div style="text-align:center;line-height:1"><div style="font-size:28px;filter:drop-shadow(0 2px 4px rgba(0,0,0,0.4))">🕌</div>${name ? `<div style="font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100px;background:hsl(174,80%,26%);color:white;border-radius:4px;padding:1px 5px;margin-top:-2px;font-weight:700">${escapeHtml(name.length > 15 ? name.slice(0, 15) + "…" : name)}</div>` : ""}</div>`,
   className: "mosque-marker-selected",
   iconSize: [100, 48],
   iconAnchor: [50, 24],
@@ -80,8 +81,8 @@ const MosqueFinder = () => {
   const routeLineRef = useRef<L.Polyline | null>(null);
   const homeMarkerRef = useRef<L.Marker | null>(null);
 
-  const defaultLat = settings.cityLat || settings.homeLat || 51.5074;
-  const defaultLng = settings.cityLng || settings.homeLng || -0.1278;
+  const defaultLat = settings.cityLat ?? settings.homeLat ?? 51.5074;
+  const defaultLng = settings.cityLng ?? settings.homeLng ?? -0.1278;
 
   const [userPos, setUserPos] = useState<{ lat: number; lng: number }>({ lat: defaultLat, lng: defaultLng });
   const [mosques, setMosques] = useState<Mosque[]>([]);
@@ -107,14 +108,14 @@ const MosqueFinder = () => {
 
   // Fetch next prayer time once
   useEffect(() => {
-    const lat = settings.cityLat || defaultLat;
-    const lng = settings.cityLng || defaultLng;
-    fetchPrayerTimes(lat, lng, undefined, settings.cityTimezone).then((data) => {
+    const lat = settings.cityLat ?? defaultLat;
+    const lng = settings.cityLng ?? defaultLng;
+    fetchPrayerTimes(lat, lng, undefined, settings.cityTimezone, getPrayerMethodId(settings.prayerCalculationMethod)).then((data) => {
       const upcoming = data.prayers.find((p) => !p.isPast);
       if (upcoming) setNextPrayer(upcoming);
       else if (data.prayers.length > 0) setNextPrayer(data.prayers[0]);
     }).catch(() => {});
-  }, [settings.cityTimezone]);
+  }, [settings.cityTimezone, settings.prayerCalculationMethod, defaultLat, defaultLng]);
 
   // Update countdown
   useEffect(() => {
@@ -158,7 +159,7 @@ const MosqueFinder = () => {
     tileLayerRef.current = tileLayer;
     homeMarkerRef.current = L.marker([defaultLat, defaultLng], { icon: homeIcon })
       .addTo(map)
-      .bindPopup(settings.homeAddress ? `🏠 ${settings.homeAddress}` : "Your location");
+      .bindPopup(settings.homeAddress ? `🏠 ${escapeHtml(settings.homeAddress)}` : "Your location");
 
     mapRef.current = map;
     searchNearbyMosques(defaultLat, defaultLng);
@@ -187,7 +188,7 @@ const MosqueFinder = () => {
 
   // IP geolocation fallback
   useEffect(() => {
-    const hasSaved = settings.cityLat && settings.cityLng || settings.homeLat && settings.homeLng;
+    const hasSaved = settings.cityLat != null && settings.cityLng != null || settings.homeLat != null && settings.homeLng != null;
     if (hasSaved) return;
     getIPGeolocation().then((ip) => {
       if (!ip || !mapContainerRef.current) return;
@@ -231,7 +232,7 @@ const MosqueFinder = () => {
       const marker = L.marker([m.lat, m.lon], { icon: isSelected ? createSelectedMosqueIcon(m.name) : createMosqueIcon(m.name) })
         .addTo(mapRef.current!)
         .bindPopup(
-          `<div style="font-size:13px"><strong>${m.name}</strong><br/>${formatDistance(m.distance || 0)} · ~${estimateSteps(m.distance || 0)} steps${m.facilities ? '<br/><span style="font-size:10px;color:#666">' + getFacilityText(m.facilities) + '</span>' : ''}</div>`
+          `<div style="font-size:13px"><strong>${escapeHtml(m.name)}</strong><br/>${formatDistance(m.distance || 0)} · ~${estimateSteps(m.distance || 0)} steps${m.facilities ? '<br/><span style="font-size:10px;color:#666">' + getFacilityText(m.facilities) + '</span>' : ''}</div>`
         );
       marker.on("click", () => handleSelectMosque(m));
       markersRef.current.push(marker);
@@ -239,7 +240,7 @@ const MosqueFinder = () => {
   }, [mosques, selectedMosqueId]);
 
   const getDistanceOrigin = () => {
-    if (settings.homeLat && settings.homeLng) {
+    if (settings.homeLat != null && settings.homeLng != null) {
       return { lat: settings.homeLat, lng: settings.homeLng };
     }
     return userPos;

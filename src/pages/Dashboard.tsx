@@ -7,7 +7,7 @@ import { MapPin, Clock, Footprints, Star, Navigation, Settings2, Flame, Bell, Tr
 import { useTheme } from "@/hooks/use-theme";
 import { motion } from "framer-motion";
 import {
-  fetchPrayerTimes,
+  fetchPrayerTimes, getPrayerMethodId,
   calculateLeaveByTime,
   estimateSteps,
   estimateWalkingTime,
@@ -157,9 +157,9 @@ const Dashboard = () => {
 
   // Fetch weather once for smart alerts
   useEffect(() => {
-    const lat = settings.homeLat || settings.cityLat;
-    const lng = settings.homeLng || settings.cityLng;
-    if (lat && lng) {
+    const lat = settings.homeLat ?? settings.cityLat;
+    const lng = settings.homeLng ?? settings.cityLng;
+    if (lat != null && lng != null) {
       fetchWeather(lat, lng).then((w) => { if (w) setWeather(w); }).catch(() => {});
     }
   }, []);
@@ -299,16 +299,16 @@ const Dashboard = () => {
         navigator.geolocation.getCurrentPosition(
           (pos) => detectMosque(pos.coords.latitude, pos.coords.longitude),
           () => {
-            const lat = settings.homeLat || settings.cityLat;
-            const lng = settings.homeLng || settings.cityLng;
-            if (lat && lng) detectMosque(lat, lng);
+            const lat = settings.homeLat ?? settings.cityLat;
+            const lng = settings.homeLng ?? settings.cityLng;
+            if (lat != null && lng != null) detectMosque(lat, lng);
           },
           { timeout: 5000, maximumAge: 60000 }
         );
       } else {
-        const lat = settings.homeLat || settings.cityLat;
-        const lng = settings.homeLng || settings.cityLng;
-        if (lat && lng) detectMosque(lat, lng);
+        const lat = settings.homeLat ?? settings.cityLat;
+        const lng = settings.homeLng ?? settings.cityLng;
+        if (lat != null && lng != null) detectMosque(lat, lng);
       }
     }
 
@@ -336,7 +336,7 @@ const Dashboard = () => {
       loadPrayers(ipGeo.lat, ipGeo.lng);
       return;
     }
-    if (settings.cityLat && settings.cityLng) {
+    if (settings.cityLat != null && settings.cityLng != null) {
       loadPrayers(settings.cityLat, settings.cityLng);
       return;
     }
@@ -345,13 +345,15 @@ const Dashboard = () => {
 
   const loadPrayers = async (lat: number, lng: number) => {
     try {
-      let data = await fetchPrayerTimes(lat, lng, undefined, settings.cityTimezone);
+      let data = await fetchPrayerTimes(lat, lng, undefined, settings.cityTimezone, getPrayerMethodId(settings.prayerCalculationMethod));
 
       // If all prayers have passed, fetch next day's times (in city timezone)
       if (data.isNextDay) {
         const nextDay = new Date(Date.now() + 24 * 60 * 60 * 1000);
-        data = await fetchPrayerTimes(lat, lng, nextDay, settings.cityTimezone);
+        data = await fetchPrayerTimes(lat, lng, nextDay, settings.cityTimezone, getPrayerMethodId(settings.prayerCalculationMethod));
         setIsNextDay(true);
+      } else {
+        setIsNextDay(false);
       }
 
       setPrayers(data.prayers);
@@ -604,7 +606,7 @@ const Dashboard = () => {
           return null;
         })()}
         {/* Location permission prompt */}
-        {locationStatus !== "granted" && !settings.cityLat && (
+        {locationStatus !== "granted" && settings.cityLat == null && (
           <button
             onClick={handleEnableLocation}
             className="w-full glass-card p-4 flex items-center gap-3 hover:shadow-teal transition-shadow text-left border-primary/20"
