@@ -144,7 +144,8 @@ export function saveSettings(settings: Partial<UserSettings>) {
   if (merged.age != null) merged.age = Math.max(AGE_MIN, Math.min(AGE_MAX, Math.round(Number(merged.age) || 25)));
   if (merged.bodyWeightKg != null) merged.bodyWeightKg = Math.max(BODY_WEIGHT_KG_MIN, Math.min(BODY_WEIGHT_KG_MAX, Number(merged.bodyWeightKg) || 70));
   if (merged.selectedMosqueDistance != null) merged.selectedMosqueDistance = Math.max(0, Math.min(100, Number(merged.selectedMosqueDistance) || 0));
-  if (merged.notifyMinutesBefore != null) merged.notifyMinutesBefore = Math.max(0, Math.min(120, Math.round(Number(merged.notifyMinutesBefore) || 15)));
+  if (merged.notifyMinutesBefore != null) merged.notifyMinutesBefore = Math.max(0, Math.min(120, Math.round(Number.isFinite(Number(merged.notifyMinutesBefore)) ? Number(merged.notifyMinutesBefore) : 5)));
+  if (merged.notifyMinutesBeforePrayer != null) merged.notifyMinutesBeforePrayer = Math.max(0, Math.min(120, Math.round(Number.isFinite(Number(merged.notifyMinutesBeforePrayer)) ? Number(merged.notifyMinutesBeforePrayer) : 10)));
   if (merged.strideLength != null) merged.strideLength = Math.max(0.3, Math.min(2.0, Number(merged.strideLength) || 0.75));
 
   // Validate coordinates
@@ -197,7 +198,7 @@ export function recomputeMosqueDistancesFromHome(): void {
   const s = getSettings();
   const homeLat = s.homeLat;
   const homeLng = s.homeLng;
-  if (!homeLat || !homeLng || !Number.isFinite(homeLat) || !Number.isFinite(homeLng)) return;
+  if (homeLat == null || homeLng == null || !Number.isFinite(homeLat) || !Number.isFinite(homeLng)) return;
 
   const mosques = getSavedMosques().map((m) => {
     if (!Number.isFinite(m.lat) || !Number.isFinite(m.lng)) return m;
@@ -217,10 +218,12 @@ export function saveMosque(mosque: SavedMosque) {
   const existing = mosques.findIndex((m) => m.id === mosque.id);
   // If home address exists, recalculate distanceKm from home
   const s = getSettings();
-  let entry = mosque;
-  if (s.homeLat && s.homeLng && Number.isFinite(s.homeLat) && Number.isFinite(s.homeLng) &&
+  let entry = existing >= 0 ? { ...mosques[existing], ...mosque } : mosque;
+  // Saving a mosque again must not unset its existing primary status.
+  if (existing >= 0 && mosques[existing].isPrimary) entry.isPrimary = true;
+  if (s.homeLat != null && s.homeLng != null && Number.isFinite(s.homeLat) && Number.isFinite(s.homeLng) &&
       Number.isFinite(mosque.lat) && Number.isFinite(mosque.lng)) {
-    entry = { ...mosque, distanceKm: Math.max(0.01, haversineKm(s.homeLat, s.homeLng, mosque.lat, mosque.lng)) };
+    entry = { ...entry, distanceKm: Math.max(0.01, haversineKm(s.homeLat, s.homeLng, mosque.lat, mosque.lng)) };
   }
   if (existing >= 0) {
     mosques[existing] = entry;
@@ -228,15 +231,36 @@ export function saveMosque(mosque: SavedMosque) {
     mosques.push(entry);
   }
   localStorage.setItem(MOSQUES_KEY, JSON.stringify(mosques));
+  if (entry.isPrimary) setPrimaryMosque(entry.id);
 }
 
 export function removeSavedMosque(id: string) {
-  const mosques = getSavedMosques().filter((m) => m.id !== id);
+  const all = getSavedMosques();
+  const removed = all.find((m) => m.id === id);
+  if (!removed) return;
+  const mosques = all.filter((m) => m.id !== id);
   localStorage.setItem(MOSQUES_KEY, JSON.stringify(mosques));
+  const settings = getSettings();
+  const prayerMosques = Object.fromEntries(
+    Object.entries(settings.prayerMosques ?? {}).filter(([, mosqueId]) => mosqueId !== id),
+  );
+  saveSettings({ prayerMosques });
+  if (removed.isPrimary) {
+    const replacement = mosques.find((m) => m.isPrimary);
+    if (replacement) setPrimaryMosque(replacement.id);
+    else saveSettings({
+      selectedMosqueName: DEFAULT_SETTINGS.selectedMosqueName,
+      selectedMosqueDistance: DEFAULT_SETTINGS.selectedMosqueDistance,
+      selectedMosqueLat: undefined,
+      selectedMosqueLng: undefined,
+    });
+  }
 }
 
 export function setPrimaryMosque(id: string) {
-  const mosques = getSavedMosques().map((m) => ({ ...m, isPrimary: m.id === id }));
+  const all = getSavedMosques();
+  if (!all.some((m) => m.id === id)) return;
+  const mosques = all.map((m) => ({ ...m, isPrimary: m.id === id }));
   localStorage.setItem(MOSQUES_KEY, JSON.stringify(mosques));
   const primary = mosques.find((m) => m.isPrimary);
   if (primary) {

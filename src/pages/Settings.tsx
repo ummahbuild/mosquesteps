@@ -758,7 +758,7 @@ const Settings = () => {
           </div>
           {settings.prayerCalculationMethod && settings.prayerCalculationMethod !== "ISNA" && (
             <p className="text-xs text-muted-foreground bg-muted/50 rounded-lg p-2 text-center">
-              ℹ️ Changing the calculation method clears the prayer time cache. Times will refresh on next load.
+              ℹ️ After saving, prayer times will refresh using this method on the next load.
             </p>
           )}
         </div>
@@ -894,7 +894,7 @@ const Settings = () => {
             {settings.notifyLeaveByEnabled !== false && (
               <div className="space-y-2 pl-2">
                 {/* Show computed walk time if home + mosque set */}
-                {settings.homeLat && settings.homeLng && settings.selectedMosqueLat && settings.selectedMosqueLng ? (
+                {settings.homeLat != null && settings.homeLng != null && settings.selectedMosqueLat != null && settings.selectedMosqueLng != null ? (
                   <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-primary/5 border border-primary/20 text-xs">
                     <MapPin className="w-3.5 h-3.5 text-primary shrink-0" />
                     <span className="text-foreground">

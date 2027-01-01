@@ -517,7 +517,7 @@ const Onboarding = () => {
   // Also stores IP coords so home address type-ahead is always biased even before GPS/city is set
   useEffect(() => {
     if (step !== 1) return;
-    if (settings.cityLat && settings.cityLng) return;
+    if (settings.cityLat != null && settings.cityLng != null) return;
     getIPGeolocation().then((ip) => {
       if (!ip) return;
       const tz = ip.timezone || "";
@@ -528,7 +528,7 @@ const Onboarding = () => {
         cityLng: ip.lng,
         // Also prime homeLat/Lng so type-ahead bias works immediately
         // (only if no home address set yet)
-        ...(!s.homeLat && !s.homeLng ? { homeLat: ip.lat, homeLng: ip.lng } : {}),
+        ...(s.homeLat == null && s.homeLng == null ? { homeLat: ip.lat, homeLng: ip.lng } : {}),
         ...(tz ? { cityTimezone: tz } : {}),
       }));
     }).catch(() => {});
